@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { gzipSync } from "node:zlib";
-import { load } from "cheerio";
+import { JSDOM } from "jsdom";
 
 const base = new URL(process.env.PERF_BASE_URL ?? "http://localhost:3000");
 async function scripts(route, expectedStatus) {
   const response = await fetch(new URL(route, base));
   if (response.status !== expectedStatus) throw new Error(`${route} returned ${response.status}`);
-  const $ = load(await response.text());
-  return new Set($("script[src]").toArray()
-    .map(element => new URL($(element).attr("src"), base))
+  const dom = new JSDOM(await response.text());
+  return new Set(Array.from(dom.window.document.querySelectorAll("script[src]"))
+    .map(element => new URL(element.getAttribute("src"), base))
     .filter(url => url.origin === base.origin && url.pathname.startsWith("/_next/static/"))
     .map(url => url.href));
 }

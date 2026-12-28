@@ -224,11 +224,21 @@ DATABASE_URL=postgres://narravo:changeme@localhost:5432/narravo
 NEXTAUTH_SECRET=your-secret-here
 NEXTAUTH_URL=http://localhost:3000
 
-# OAuth (optional for development)
+# OAuth / OIDC (optional for development)
 AUTH_GITHUB_ID=your-github-client-id
 AUTH_GITHUB_SECRET=your-github-client-secret
 AUTH_GOOGLE_ID=your-google-client-id  
 AUTH_GOOGLE_SECRET=your-google-client-secret
+
+# LockPin OIDC (callback URL: http://localhost:3000/api/auth/callback/lockpin)
+LOCKPIN_ISSUER=http://localhost:8080
+LOCKPIN_CLIENT_ID=narravo
+LOCKPIN_CLIENT_SECRET=your-lockpin-client-secret
+# Optional: grant Narravo admin to users holding this app role in LockPin (Applications -> Grants)
+LOCKPIN_ADMIN_ROLE=admin
+# Optional: override button label or require verified email claim
+# LOCKPIN_PROVIDER_NAME=LockPin
+# LOCKPIN_REQUIRE_VERIFIED_EMAIL=false
 
 # Admin access
 ADMIN_EMAILS=admin@example.com,editor@example.com

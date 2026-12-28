@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { load } from "cheerio";
+import { JSDOM } from "jsdom";
 import { RE2JS } from "re2js";
 import { parseStringPromise } from "xml2js";
 import { db } from "@/lib/db";
@@ -957,13 +957,18 @@ export function replaceRemoteVideosWithPlaceholder(html: string, mediaUrlMap: Ma
 function normalizeWpLists(html: string): string {
   if (!/<(?:ul|ol)\b/i.test(html)) return html;
   // The HTML parser closes paragraphs around block-level lists and preserves excerpt markers.
-  const $ = load(html, {}, false);
-  $("li").each((_, li) => {
-    const item = $(li);
-    const children = item.children();
-    if (children.length === 1 && children.is("p")) children.replaceWith(children.contents());
-  });
-  return $.html();
+  const dom = new JSDOM(`<!DOCTYPE html><html><body>${html}</body></html>`);
+  const { document } = dom.window;
+  for (const item of document.body.querySelectorAll("li")) {
+    if (item.children.length === 1 && item.children[0]!.tagName === "P") {
+      const paragraph = item.children[0]!;
+      while (paragraph.firstChild) {
+        item.insertBefore(paragraph.firstChild, paragraph);
+      }
+      paragraph.remove();
+    }
+  }
+  return document.body.innerHTML;
 }
 
 /**

@@ -1,8 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-import { load } from "cheerio";
 import { marked } from "marked";
 import { sanitizeHtml as sanitizeHtmlFunc } from "@/lib/sanitize";
 import logger from "@/lib/logger";
+
+function htmlToPlainText(html: string): string {
+  if (typeof document !== "undefined") {
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    return template.content.textContent ?? "";
+  }
+  // Lazy require keeps jsdom out of client bundles (same pattern as sanitize.ts).
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { JSDOM } = require("jsdom");
+  return JSDOM.fragment(html).textContent ?? "";
+}
 
 export function expandShortcodes(markdown: string): string {
   if (!markdown || typeof markdown !== "string") return "";
@@ -193,7 +204,7 @@ export function extractExcerpt(markdown: string, maxLength: number = 160): strin
     const html = marked.parse(markdown.trim()) as string;
     
     // Strip HTML tags to get plain text
-    const plainText = load(html, {}, false).root().text()
+    const plainText = htmlToPlainText(html)
       .replace(/\s+/g, ' ') // Normalize whitespace
       .trim();
 

@@ -37,6 +37,10 @@ overrides:
   # > get-uri (which declares ^5.3.1), and the FTP code paths are never exercised.
   basic-ftp: ">=6.2.4"
   vite: "8.3.8"
-  "minimatch@>=7 <11.0.1": "11.0.1"
+  "minimatch@>=7 <11.0.10": ">=11.0.10"
+  # cross-spawn <7.1.2 is affected by Windows command/argument injection advisories
+  # (GHSA-w3gc-668g-rf8f, GHSA-m6qr-m48x-3xhh, GHSA-ghv9-86vm-4v8m). Dev-only via
+  # eslint and cross-env; pin the patched 7.x line without jumping to 8.0.0.
+  "cross-spawn@>=7 <7.1.2": "^7.1.2"
   "@puppeteer/browsers": ">=3.0.0"
   proxy-agent: ">=8.0.2"

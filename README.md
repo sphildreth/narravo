@@ -7,7 +7,7 @@ Narravo is a self-hostable blog engine built with Next.js App Router, React, Typ
 
 [![CI](https://github.com/sphildreth/narravo/actions/workflows/ci.yml/badge.svg)](https://github.com/sphildreth/narravo/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
-![Version](https://img.shields.io/badge/version-1.0.7-blue)
+![Version](https://img.shields.io/badge/version-1.1.0-blue)
 ![Node](https://img.shields.io/badge/Node.js-22.x-339933?logo=node.js&logoColor=white)
 ![pnpm](https://img.shields.io/badge/pnpm-12.21.0-f69220?logo=pnpm&logoColor=white)
 ![Next.js](https://img.shields.io/badge/Next.js-16.4-black?logo=next.js&logoColor=white)
@@ -58,7 +58,7 @@ cp .env.example .env
 # Edit .env before continuing.
 # Required: DATABASE_URL, NEXTAUTH_SECRET, NEXTAUTH_URL, ADMIN_EMAILS.
 # Recommended: ANALYTICS_IP_SALT.
-# Admin login also needs GITHUB_ID/GITHUB_SECRET or GOOGLE_ID/GOOGLE_SECRET.
+# Admin login also needs GITHUB_ID/GITHUB_SECRET, GOOGLE_ID/GOOGLE_SECRET, or LOCKPIN_ISSUER/LOCKPIN_CLIENT_ID/LOCKPIN_CLIENT_SECRET.
 
 # Create/update database tables
 pnpm drizzle:migrate
@@ -101,6 +101,10 @@ Authentication variables:
 | --- | --- |
 | `GITHUB_ID`, `GITHUB_SECRET` | Enables GitHub OAuth when both are present. |
 | `GOOGLE_ID`, `GOOGLE_SECRET` | Enables Google OAuth when both are present. |
+| `LOCKPIN_ISSUER`, `LOCKPIN_CLIENT_ID`, `LOCKPIN_CLIENT_SECRET` | Enables LockPin OIDC when all three are present (callback URL: `${NEXTAUTH_URL}/api/auth/callback/lockpin`). |
+| `LOCKPIN_ADMIN_ROLE` | Optional LockPin app role name granting Narravo admin access (case-insensitive, default `admin`). Assign under **Applications → Grants** in LockPin. |
+| `LOCKPIN_PROVIDER_NAME` | Optional button label shown on `/login` (default `LockPin`). |
+| `LOCKPIN_REQUIRE_VERIFIED_EMAIL` | Set to `true` to require `email_verified: true` on LockPin sign-ins (default `false`). |
 | `AUTH_URL` | Optional canonical URL used by WebAuthn origin/RP detection. Falls back to `NEXTAUTH_URL` and Vercel URL values. |
 
 Recommended security/privacy variables:

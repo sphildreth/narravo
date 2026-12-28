@@ -86,7 +86,12 @@ export default function MermaidDiagram({ chart, className = "" }: MermaidDiagram
         
         const { svg } = await window.mermaid.render(renderId, decodedChart);
         if (elementRef.current) {
-          elementRef.current.replaceChildren(DOMPurify.sanitize(svg, { RETURN_DOM_FRAGMENT: true, USE_PROFILES: { svg: true, svgFilters: true, html: true }, FORBID_TAGS: ["script", "iframe", "object", "embed", "form"] }));
+          const sanitized = DOMPurify.sanitize(svg, { RETURN_DOM_FRAGMENT: true, USE_PROFILES: { svg: true, svgFilters: true, html: true }, FORBID_TAGS: ["script", "iframe", "object", "embed", "form"] });
+          if (sanitized) {
+            elementRef.current.replaceChildren(sanitized);
+          } else {
+            elementRef.current.replaceChildren();
+          }
         }
       } catch (error) {
         logger.error('Mermaid rendering error:', error);

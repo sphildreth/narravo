@@ -6,7 +6,8 @@ import Google from "next-auth/providers/google";
 import { db } from "./db";
 import { users } from "@/drizzle/schema";
 import { isEmailAdmin } from "./admin";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import { LockPinProvider, normalizeLockPinIssuer } from "./auth-providers/lockpin";
 import { cookies } from "next/headers";
 import { verifyTrustedDevice, TRUSTED_DEVICE_COOKIE_NAME } from "./2fa/trusted-device";
 import { randomUUID } from "node:crypto";
@@ -34,7 +35,10 @@ const ensureUser = async (profile: { email: string; name?: string | null | undef
     .values(values)
     .onConflictDoUpdate({
       target: users.email,
-      set: { name: values.name, image: values.image },
+      set: {
+        name: sql`COALESCE(${values.name}, ${users.name})`,
+        image: sql`COALESCE(${values.image}, ${users.image})`,
+      },
     })
     .returning({
       id: users.id,
@@ -69,18 +73,46 @@ if (googleId && googleSecret) {
   enabledProvidersMeta.push({ id: "google", label: "Google" });
 }
 
+const lockpinIssuer = normalizeLockPinIssuer(process.env.LOCKPIN_ISSUER);
+const lockpinClientId = process.env.LOCKPIN_CLIENT_ID?.trim();
+const lockpinClientSecret = process.env.LOCKPIN_CLIENT_SECRET?.trim();
+if (lockpinIssuer && lockpinClientId && lockpinClientSecret) {
+  const lockpinLabel = process.env.LOCKPIN_PROVIDER_NAME?.trim() || "LockPin";
+  const lockpinAdminRole = process.env.LOCKPIN_ADMIN_ROLE?.trim() || "admin";
+  configuredProviders.push(
+    LockPinProvider({
+      issuer: lockpinIssuer,
+      clientId: lockpinClientId,
+      clientSecret: lockpinClientSecret,
+      name: lockpinLabel,
+      adminRole: lockpinAdminRole,
+    })
+  );
+  enabledProvidersMeta.push({ id: "lockpin", label: lockpinLabel });
+}
+
 export const authEnabledProviders = enabledProvidersMeta;
+
+const requireVerifiedLockPinEmail = () => {
+  const raw = (process.env.LOCKPIN_REQUIRE_VERIFIED_EMAIL ?? "").trim().toLowerCase();
+  return raw === "true" || raw === "1";
+};
 
 const config: NextAuthConfig = {
   providers: configuredProviders,
   session: { strategy: "jwt" },
   callbacks: {
-    async signIn({ user }) {
-      return Boolean(user?.email);
+    async signIn({ user, account, profile }) {
+      if (!user?.email) return false;
+      if (account?.provider === "lockpin" && requireVerifiedLockPinEmail()) {
+        return (profile as { email_verified?: unknown } | undefined)?.email_verified === true;
+      }
+      return true;
     },
-    async jwt({ token, user, trigger }) {
+    async jwt({ token, user, account, trigger }) {
       if (user?.email) {
         const dbUser = await ensureUser({ email: user.email, name: user.name, image: user.image });
+        const providerIsAdmin = account?.provider === "lockpin" && Boolean(user.isAdmin);
         Object.assign(user, { id: dbUser.id });
         token.sub = dbUser.id;
         token.userId = dbUser.id;
@@ -89,7 +121,8 @@ const config: NextAuthConfig = {
         token.mfaSessionId = randomUUID();
         token.loginIssuedAt = Date.now();
         token.email = dbUser.email;
-        token.isAdmin = isEmailAdmin(dbUser.email);
+        token.providerIsAdmin = providerIsAdmin;
+        token.isAdmin = isEmailAdmin(dbUser.email) || providerIsAdmin;
         token.name = dbUser.name ?? user.name ?? null;
         token.image = dbUser.image ?? user.image ?? null;
         token.twoFactorEnabled = dbUser.twoFactorEnabled;
@@ -122,7 +155,7 @@ const config: NextAuthConfig = {
           token.mfa = true;
         }
       } else if (token?.email) {
-        token.isAdmin = isEmailAdmin(token.email);
+        token.isAdmin = isEmailAdmin(token.email) || Boolean(token.providerIsAdmin);
         
         // Re-check 2FA status on token refresh. Never use mfaVerifiedAt or any
         // request-provided session flags as authorization evidence.

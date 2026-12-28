@@ -6,6 +6,12 @@ declare namespace NodeJS {
     GITHUB_CLIENT_SECRET?: string;
     GOOGLE_CLIENT_ID?: string;
     GOOGLE_CLIENT_SECRET?: string;
+    LOCKPIN_ISSUER?: string;
+    LOCKPIN_CLIENT_ID?: string;
+    LOCKPIN_CLIENT_SECRET?: string;
+    LOCKPIN_PROVIDER_NAME?: string;
+    LOCKPIN_ADMIN_ROLE?: string;
+    LOCKPIN_REQUIRE_VERIFIED_EMAIL?: string;
   NEXTAUTH_URL?: string;
     NEXTAUTH_SECRET?: string;
   ADMIN_EMAILS?: string; // comma-separated

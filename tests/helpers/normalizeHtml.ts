@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 import { decodeHtmlEntities } from "@/lib/html-entities";
-import * as cheerio from "cheerio";
 import DOMPurify from "dompurify";
 
 // For Node.js environment (tests), set up jsdom
@@ -104,118 +103,116 @@ export function normalizeHtml(html: string): string {
   // Normalize non-breaking spaces into regular spaces for consistent whitespace behavior
   const sanitizedHtmlNoNbsp = sanitizedHtml.replace(/\u00A0/g, ' ');
 
-  // 3. Load into Cheerio for DOM manipulation
-  const $ = cheerio.load(sanitizedHtmlNoNbsp, { xmlMode: false });
+  // 3. Load into JSDOM for DOM manipulation
+  const dom = new JSDOM(`<!DOCTYPE html><html><body>${sanitizedHtmlNoNbsp}</body></html>`);
+  const doc = dom.window.document;
 
   // 4. Process iframes: strip non-trusted ones, keep trusted ones
-  $('iframe').each((i, elem) => {
-    const iframe = $(elem);
-    const src = iframe.attr('src');
-    
+  doc.querySelectorAll("iframe").forEach((iframe: Element) => {
+    const src = iframe.getAttribute("src");
+
     if (!src || !isTrustedIframeHost(src)) {
       // Remove non-trusted iframes
       iframe.remove();
     } else {
       // Keep trusted iframes, ensure they have safe attributes
-      iframe.removeAttr('onload').removeAttr('onerror'); // Remove any event handlers
+      iframe.removeAttribute("onload");
+      iframe.removeAttribute("onerror");
     }
   });
 
   // 5. Handle anchor tags per security requirements
-  $('a[target="_blank"]').each((i, elem) => {
-    const anchor = $(elem);
-    const rel = anchor.attr('rel') || '';
-    const relParts = rel.split(' ').filter(Boolean);
-    
+  doc.querySelectorAll('a[target="_blank"]').forEach((anchor: Element) => {
+    const rel = anchor.getAttribute("rel") || "";
+    const relParts = rel.split(" ").filter(Boolean);
+
     // Ensure noopener and noreferrer are present for target="_blank"
-    if (!relParts.includes('noopener')) {
-      relParts.push('noopener');
+    if (!relParts.includes("noopener")) {
+      relParts.push("noopener");
     }
-    if (!relParts.includes('noreferrer')) {
-      relParts.push('noreferrer');
+    if (!relParts.includes("noreferrer")) {
+      relParts.push("noreferrer");
     }
-    
-    anchor.attr('rel', relParts.sort().join(' '));
+
+    anchor.setAttribute("rel", relParts.sort().join(" "));
   });
 
   // 6. Validate images and remove ones without src
-  $('img').each((i, elem) => {
-    const img = $(elem);
-    const src = img.attr('src');
+  doc.querySelectorAll("img").forEach((img: Element) => {
+    const src = img.getAttribute("src");
     if (!src) {
       img.remove();
     }
   });
 
   // 7. Preserve list structure and ensure proper nesting
-  $('ul, ol').each((i, elem) => {
-    const list = $(elem);
+  doc.querySelectorAll("ul, ol").forEach((list: Element) => {
     // Ensure only li elements are direct children
-    list.children().each((j, child) => {
-      if (child.tagName !== 'li') {
-        $(child).wrap('<li></li>');
+    Array.from(list.children).forEach((child: Element) => {
+      if (child.tagName.toLowerCase() !== "li") {
+        const li = doc.createElement("li");
+        list.insertBefore(li, child);
+        li.appendChild(child);
       }
     });
   });
 
   // 8. Preserve table structure
-  $('table').each((i, elem) => {
-    const table = $(elem);
+  doc.querySelectorAll("table").forEach((table: Element) => {
     // Ensure proper table structure exists
-    if (table.find('tbody').length === 0 && table.find('tr').length > 0) {
-      table.find('tr').wrapAll('<tbody></tbody>');
+    if (table.querySelectorAll("tbody").length === 0 && table.querySelectorAll("tr").length > 0) {
+      const tbody = doc.createElement("tbody");
+      const rows = Array.from(table.querySelectorAll("tr"));
+      table.appendChild(tbody);
+      rows.forEach((row) => tbody.appendChild(row));
     }
   });
 
   // 9. Normalize attributes for all elements (alphabetical order)
-  $('*').each((i, elem) => {
-    const element = $(elem);
-    const attribs: Record<string, string> | undefined = (elem as unknown as { attribs?: Record<string, string> }).attribs;
-    if (attribs && Object.keys(attribs).length > 0) {
-      const entries = Object.entries(attribs);
+  doc.body.querySelectorAll("*").forEach((element: Element) => {
+    if (element.attributes.length > 0) {
+      const entries = Array.from(element.attributes).map((attr) => [attr.name, attr.value] as const);
       // Remove all attributes
-      entries.forEach(([attr]) => element.removeAttr(attr));
+      entries.forEach(([attr]) => element.removeAttribute(attr));
       // Add them back in sorted order for consistent output
       entries.sort(([a], [b]) => a.localeCompare(b)).forEach(([attr, value]) => {
-        element.attr(attr, value);
+        element.setAttribute(attr, value);
       });
     }
   });
 
   // 10. Normalize whitespace in text nodes while preserving structure
-  $('*').each((i, elem) => {
-    const element = $(elem);
-    
+  doc.body.querySelectorAll("*").forEach((element: Element) => {
     // Don't normalize whitespace in pre/code elements
-    if (element.is('pre, code')) {
+    if (element.matches("pre, code")) {
       return;
     }
-    
+
     // Normalize text content for other elements
-    element.contents().each((j, node) => {
-      if (node.type === 'text') {
-        const normalized = normalizeWhitespace(node.data || '');
-        if (normalized !== node.data) {
-          $(node).replaceWith(normalized);
+    Array.from(element.childNodes).forEach((node: ChildNode) => {
+      if (node.nodeType === dom.window.Node.TEXT_NODE) {
+        const textNode = node as Text;
+        const normalizedText = normalizeWhitespace(textNode.data || "");
+        if (normalizedText !== textNode.data) {
+          textNode.data = normalizedText;
         }
       }
     });
   });
 
   // 11. Return the processed, normalized HTML string
-  const result = $('body').html() || '';
-  
+  const result = doc.body.innerHTML || "";
+
   // 12. Final cleanup - remove empty elements that shouldn't be empty
-  const finalCleanup = cheerio.load(result, { xmlMode: false });
-  finalCleanup('p, span').each((i, elem) => {
-    const el = finalCleanup(elem);
-    if (el.text().trim() === '' && el.children().length === 0) {
+  const finalDom = new JSDOM(`<!DOCTYPE html><html><body>${result}</body></html>`);
+  finalDom.window.document.body.querySelectorAll("p, span").forEach((el: Element) => {
+    if ((el.textContent ?? "").trim() === "" && el.children.length === 0) {
       el.remove();
     }
   });
-  
+
   // Serialize from body to ensure we return the element HTML
-  let output = (finalCleanup.root().find('body').html() || '').trim();
+  let output = (finalDom.window.document.body.innerHTML || "").trim();
   // Decode common HTML entities once (post-processing) to satisfy helper expectations
   output = decodeHtmlEntities(output);
   return output;
@@ -249,7 +246,7 @@ export function stripForbiddenAttributes(html: string): string {
  */
 export function extractTextContent(html: string): string {
   if (!html) return '';
-  const $ = cheerio.load(html, { xmlMode: false });
+  const text = JSDOM.fragment(html).textContent ?? '';
   // Collapse whitespace in the resulting text but trim ends for a clean result
-  return $.root().text().replace(/\s+/g, ' ').trim();
+  return text.replace(/\s+/g, ' ').trim();
 }
