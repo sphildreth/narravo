@@ -316,7 +316,12 @@ export const MermaidNode = Node.create({
               throw new Error('Render produced NaN coordinates');
             }
             
-            contentDiv.replaceChildren(DOMPurify.sanitize(svg, { RETURN_DOM_FRAGMENT: true, USE_PROFILES: { svg: true, svgFilters: true, html: true }, FORBID_TAGS: ["script", "iframe", "object", "embed", "form"] }));
+            const sanitized = DOMPurify.sanitize(svg, { RETURN_DOM_FRAGMENT: true, USE_PROFILES: { svg: true, svgFilters: true, html: true }, FORBID_TAGS: ["script", "iframe", "object", "embed", "form"] });
+            if (sanitized) {
+              contentDiv.replaceChildren(sanitized);
+            } else {
+              contentDiv.replaceChildren();
+            }
             return { ok: true };
           } catch (err) {
             return { ok: false, error: err };

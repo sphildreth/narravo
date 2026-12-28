@@ -6,6 +6,16 @@ This file records notable project changes. It follows the
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-28
+
+### Added
+
+- LockPin OIDC authentication provider (`LOCKPIN_ISSUER`, `LOCKPIN_CLIENT_ID`, `LOCKPIN_CLIENT_SECRET`) with PKCE and state checks, configurable admin role mapping (`LOCKPIN_ADMIN_ROLE`), optional verified-email enforcement (`LOCKPIN_REQUIRE_VERIFIED_EMAIL`), custom login button label (`LOCKPIN_PROVIDER_NAME`), and login/documentation updates.
+
+### Security
+
+- Resolved all open Dependabot alerts and `pnpm audit` advisories: upgraded `dompurify` to `^3.5.2` (with null-safe DOM fragment handling), pinned patched `cross-spawn` (`^7.1.2`) and `minimatch` (`>=11.0.10`) in `pnpm-workspace.yaml`, and migrated HTML parsing and excerpt truncation from `cheerio` and `truncate-html` to `jsdom` (removing `cheerio`, `truncate-html`, `domutils`, `css-what`, and `parse5@7.x`).
+
 ## [1.0.7] - 2026-11-19
 
 ### Fixed

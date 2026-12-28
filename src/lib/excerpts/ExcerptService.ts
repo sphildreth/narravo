@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import truncateHtml from "truncate-html";
-import * as cheerio from "cheerio";
+import { JSDOM } from "jsdom";
 
 export type ExcerptOptions = {
   maxChars?: number; // default 220
@@ -36,48 +35,109 @@ export function extractBeforeMore(html: string): string {
  */
 export function stripUnwanted(html: string, opts?: ExcerptOptions): string {
   const o = { ...DEFAULTS, ...(opts || {}) } satisfies Required<ExcerptOptions>;
-  const $ = cheerio.load(html ?? "", {});
+  const dom = new JSDOM(`<!DOCTYPE html><html><body>${html ?? ""}</body></html>`);
+  const { document } = dom.window;
 
   const drop =
     "img,video,audio,iframe,script,style,svg,canvas,form,noscript,object,embed,figure";
-  $(drop).remove();
+  for (const el of document.body.querySelectorAll(drop)) {
+    el.remove();
+  }
 
   if (o.dropBlockCode) {
-    $("pre").remove();
+    for (const el of document.body.querySelectorAll("pre")) {
+      el.remove();
+    }
   }
 
   // Convert blockquotes to simple paragraphs containing their text content
-  $("blockquote").each((_, el) => {
-    const txt = $(el).text();
-    $(el).replaceWith($("<p>").text(txt));
-  });
+  for (const el of Array.from(document.body.querySelectorAll("blockquote")).reverse()) {
+    if (!el.isConnected) continue;
+    const p = document.createElement("p");
+    p.textContent = el.textContent ?? "";
+    el.replaceWith(p);
+  }
 
   // Remove empty paragraphs
-  $("p").each((_, el) => {
-    if (!$(el).text().trim()) $(el).remove();
-  });
+  for (const el of document.body.querySelectorAll("p")) {
+    if (!(el.textContent ?? "").trim()) {
+      el.remove();
+    }
+  }
 
   // Optionally strip tags not in allowlist while keeping their text
   const allowed = new Set(o.allowTags.map((t) => t.toLowerCase()));
-  $("*")
-    .toArray()
-    .forEach((el) => {
-      const rawName = (el as any).tagName ?? (el as any).name;
-      const name = typeof rawName === "string" ? rawName.toLowerCase() : undefined;
-      if (!name) return;
-      // keep common block containers but drop other unknowns by unwrapping
-      const keepBlocks = new Set(["p", "span", "em", "strong", "b", "i", "u", "code", "a"]);
-      if (!keepBlocks.has(name) && !allowed.has(name)) {
-        $(el).replaceWith($(el).contents());
-      }
-    });
+  const keepBlocks = new Set(["p", "span", "em", "strong", "b", "i", "u", "code", "a"]);
+  for (const el of Array.from(document.body.querySelectorAll("*")).reverse()) {
+    const name = el.tagName.toLowerCase();
+    if (!keepBlocks.has(name) && !allowed.has(name)) {
+      el.replaceWith(...Array.from(el.childNodes));
+    }
+  }
 
-  return $.html();
+  return document.body.innerHTML;
 }
 
 export function visibleTextLength(html: string): number {
-  const $ = cheerio.load(html ?? "");
-  return $.text().replace(/\s+/g, " ").trim().length;
+  const text = JSDOM.fragment(html ?? "").textContent ?? "";
+  return text.replace(/\s+/g, " ").trim().length;
+}
+
+/**
+ * HTML-safe truncation that preserves valid tag nesting by operating on DOM text nodes.
+ */
+function truncateHtmlSafe(
+  html: string,
+  opts: { length: number; ellipsis: string; reserveLastWord?: boolean }
+): string {
+  const dom = new JSDOM(`<!DOCTYPE html><html><body>${html}</body></html>`);
+  const { document, NodeFilter } = dom.window;
+  const { body } = document;
+
+  const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  const textNodes: Text[] = [];
+  let current = walker.nextNode();
+  while (current) {
+    textNodes.push(current as Text);
+    current = walker.nextNode();
+  }
+
+  let used = 0;
+  for (let i = 0; i < textNodes.length; i++) {
+    const node = textNodes[i]!;
+    const text = node.data;
+    if (used + text.length <= opts.length) {
+      used += text.length;
+      continue;
+    }
+
+    let cut = opts.length - used;
+    if (
+      opts.reserveLastWord &&
+      cut > 0 &&
+      cut < text.length &&
+      !/\s/.test(text[cut]!) &&
+      !/\s/.test(text[cut - 1]!)
+    ) {
+      const nextSpace = /\s/.exec(text.slice(cut));
+      cut = nextSpace ? cut + nextSpace.index : text.length;
+    }
+
+    const hasLaterText = textNodes.slice(i + 1).some((n) => n.data.length > 0);
+    const truncated = cut < text.length || hasLaterText;
+    node.data = truncated ? text.slice(0, cut).trimEnd() + opts.ellipsis : text.slice(0, cut);
+
+    let cursor: Node | null = node;
+    while (cursor && cursor !== body) {
+      while (cursor.nextSibling) {
+        cursor.parentNode?.removeChild(cursor.nextSibling);
+      }
+      cursor = cursor.parentNode;
+    }
+    break;
+  }
+
+  return body.innerHTML;
 }
 
 export function generateExcerpt(inputHtml: string, opts?: ExcerptOptions): string {
@@ -94,23 +154,23 @@ export function generateExcerpt(inputHtml: string, opts?: ExcerptOptions): strin
   // Choose a focus area: prefer the first meaningful paragraph (>= 30 visible chars)
   let focusHtml = cleaned;
   try {
-    const $ = cheerio.load(cleaned);
-    const paragraphs = $("p").toArray();
+    const dom = new JSDOM(`<!DOCTYPE html><html><body>${cleaned}</body></html>`);
+    const paragraphs = Array.from(dom.window.document.body.querySelectorAll("p"));
     const candidate = paragraphs.find((el) => {
-      const len = $(el).text().replace(/\s+/g, " ").trim().length;
+      const len = (el.textContent ?? "").replace(/\s+/g, " ").trim().length;
       return len >= 30;
     });
     if (candidate) {
-      focusHtml = $.html(candidate);
+      focusHtml = candidate.outerHTML;
     } else if (paragraphs[0]) {
-      focusHtml = $.html(paragraphs[0]!);
+      focusHtml = paragraphs[0].outerHTML;
     }
   } catch {
     // fall back to cleaned as-is
   }
 
-  // Perform HTML-safe truncation; library ensures tags are not broken.
-  const truncated = truncateHtml(focusHtml, {
+  // Perform HTML-safe truncation; DOM serialization ensures tags are not broken.
+  const truncated = truncateHtmlSafe(focusHtml, {
     length: o.maxChars,
     ellipsis: o.ellipsis,
     reserveLastWord: true,

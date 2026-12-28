@@ -15,7 +15,7 @@ export default function Login() {
         <ProviderButtons providers={providers} />
       ) : (
         <div className="rounded-xl border border-border bg-card p-4 text-sm text-card-fg">
-          No OAuth providers are configured. Set GITHUB_ID/GITHUB_SECRET and/or GOOGLE_ID/GOOGLE_SECRET in your environment.
+          No OAuth providers are configured. Set GITHUB_ID/GITHUB_SECRET, GOOGLE_ID/GOOGLE_SECRET, and/or LOCKPIN_ISSUER/LOCKPIN_CLIENT_ID/LOCKPIN_CLIENT_SECRET in your environment.
         </div>
       )}
 

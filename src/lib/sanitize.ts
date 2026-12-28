@@ -66,6 +66,8 @@ export function sanitizeHtml(html: string, allowIframes = true): string {
     FORBID_TAGS: ["script", "object", "embed", "form", ...(allowIframes ? [] : ["iframe"])],
   });
 
+  if (!fragment) return "";
+
   for (const iframe of fragment.querySelectorAll("iframe")) {
     try {
       const u = new URL(iframe.getAttribute("src") ?? "");
